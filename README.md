@@ -8,7 +8,7 @@ normal Discourse plugin setup.
 - [Discourse installation guide](https://forumfortress.com/docs/install/discourse/)
 - [Contact Forum Fortress](https://forumfortress.com/support/#contact)
 
-> This is version **1.0.6**.
+> This is version **1.0.7**.
 
 ## Current coverage
 

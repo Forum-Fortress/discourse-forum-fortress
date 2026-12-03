@@ -16,7 +16,7 @@ module ForumFortress
     end
 
     class Client
-      PLUGIN_VERSION = "1.0.6"
+      PLUGIN_VERSION = "1.0.7"
       PLATFORM = "discourse"
       CONTROL_BASE_URL = "https://api.ffapi.net"
       API_BASE_URLS = {
@@ -26,11 +26,11 @@ module ForumFortress
         "us" => "https://api-us.ffapi.net",
       }.freeze
       CHECK_ENDPOINT_TIMEOUT_SECONDS = 1
-      # Bootstrap is idempotent until this client confirms the returned key on
-      # an authenticated request. Keep a separate provisioning budget while
-      # ordinary anti-spam checks retain their short configured timeout.
-      BOOTSTRAP_TOTAL_TIMEOUT_SECONDS = 30
-      BOOTSTRAP_ENDPOINT_TIMEOUT_SECONDS = 30
+      # Initial provisioning has its own budget. Member checks retain their
+      # existing endpoint deadline and use a short identity recovery budget.
+      SETUP_TOTAL_TIMEOUT_SECONDS = 10
+      SETUP_ENDPOINT_TIMEOUT_SECONDS = 5
+      RUNTIME_BOOTSTRAP_TOTAL_SECONDS = 3
       MIN_TIMEOUT_SECONDS = 1
       MAX_TIMEOUT_SECONDS = 30
       BOOTSTRAP_RETRY_BACKOFF_SECONDS = 300
@@ -96,7 +96,12 @@ module ForumFortress
           if request_payload["check_request_id"].to_s.strip.empty?
             request_payload["check_request_id"] = SecureRandom.hex(16)
           end
-          bootstrap_if_needed
+          if api_key.empty?
+            raise RequestError.new("Forum Fortress setup is pending", code: "bootstrap_unavailable")
+          end
+          if site_id.empty? || (offline_bootstrap_key? && offline_rebootstrap_due?)
+            bootstrap_if_needed(setup: false)
+          end
           response, endpoint = request_check(event_type, request_payload)
           Decision.assert_valid!(response)
           best_effort_state_update("check_identity") { persist_identity(response, endpoint:) }
@@ -106,7 +111,7 @@ module ForumFortress
           if !rebootstrap_attempted && stale_identity_error?(error)
             rebootstrap_attempted = true
             begin
-              recover_identity(error)
+              recover_identity(error, setup: false)
             rescue StandardError => recovery_error
               return handle_failure("check/#{event_type}", recovery_error)
             end
@@ -119,12 +124,12 @@ module ForumFortress
         end
       end
 
-      def bootstrap_if_needed(force: false)
+      def bootstrap_if_needed(force: false, setup: true)
         return nil unless enabled?
-        with_identity_lock { bootstrap_if_needed_unlocked(force:) }
+        with_identity_lock { bootstrap_if_needed_unlocked(force:, setup:) }
       end
 
-      def bootstrap_if_needed_unlocked(force: false)
+      def bootstrap_if_needed_unlocked(force: false, setup: true)
         offline_rebootstrap = offline_bootstrap_key? && (force || offline_rebootstrap_due?)
         if !force && !api_key.empty?
           unless offline_rebootstrap
@@ -150,7 +155,8 @@ module ForumFortress
           else
             check_candidates
           end
-        deadline = monotonic_now + BOOTSTRAP_TOTAL_TIMEOUT_SECONDS
+        deadline = monotonic_now + (setup ? SETUP_TOTAL_TIMEOUT_SECONDS : RUNTIME_BOOTSTRAP_TOTAL_SECONDS)
+        attempt_timeout = setup ? SETUP_ENDPOINT_TIMEOUT_SECONDS : CHECK_ENDPOINT_TIMEOUT_SECONDS
         last_error = nil
 
         candidates.each do |base|
@@ -163,7 +169,7 @@ module ForumFortress
                 base,
                 "/v1/site/bootstrap",
                 payload,
-                timeout: [BOOTSTRAP_ENDPOINT_TIMEOUT_SECONDS, remaining].min,
+                timeout: [attempt_timeout, remaining].min,
               )
             if response["api_key"].to_s.strip.empty?
               raise RequestError.new(
@@ -584,12 +590,12 @@ module ForumFortress
         write_if_changed(:forum_fortress_preferred_endpoint, snapshot[:preferred_endpoint])
       end
 
-      def recover_identity(error)
+      def recover_identity(error, setup: true)
         with_identity_lock do
           snapshot = identity_snapshot
           begin
             prepare_identity_recovery(error)
-            bootstrap_if_needed_unlocked(force: true)
+            bootstrap_if_needed_unlocked(force: true, setup:)
           rescue StandardError
             best_effort_state_update("restore_stale_identity") { restore_identity(snapshot) }
             raise

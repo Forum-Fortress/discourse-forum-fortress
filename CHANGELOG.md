@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 - Unreleased
+
+- Use five seconds per setup endpoint and keep first-time registration off member checks.
+
 ## 1.0.6 - 2026-11-25
 
 - Report the visitor IP automatically behind reverse proxies that forward it.
