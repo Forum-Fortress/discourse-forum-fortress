@@ -8,7 +8,9 @@ module Jobs
     def execute(_args = nil)
       return unless SiteSetting.forum_fortress_enabled
 
-      ::ForumFortress::Api::Client.new.heartbeat
+      client = ::ForumFortress::Api::Client.new
+      client.heartbeat
+      client.admin_dashboard
     end
   end
 end

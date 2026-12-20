@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # name: discourse-forum-fortress
-# about: Forum Fortress anti-spam protection for Discourse
-# version: 1.0.7
+# about: Stop forum spam without CAPTCHA. Free plan, simple setup and no account required to get started.
+# version: 1.0.8
 # authors: Forum Fortress
 # url: https://github.com/Forum-Fortress/discourse-forum-fortress
 # required_version: 2026.8.0

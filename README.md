@@ -1,14 +1,29 @@
-# Forum Fortress anti-spam plugin for Discourse
+# Forum Fortress – Anti-Spam for Discourse
 
-Forum Fortress helps Discourse admins catch spam registrations, topics, replies
-and profile changes through its hosted anti-spam service. Install it through the
-normal Discourse plugin setup.
+**Powerful forum spam protection. Simple setup. Free forever.**
 
-- [Discourse plugin releases and downloads](https://forumfortress.com/platforms/discourse/)
-- [Discourse installation guide](https://forumfortress.com/docs/install/discourse/)
-- [Contact Forum Fortress](https://forumfortress.com/support/#contact)
+Stop forum spam without CAPTCHA. Forum Fortress helps protect Discourse registrations, public-category topics and replies, edits and supported profile changes. Install the plugin, complete its initial connection and let it start checking supported submissions. No portal account or payment details are required.
 
-> This is version **1.0.7**.
+Forum Fortress uses account history, behavioural and content analysis, link analysis and reputation intelligence to assess supported submissions, including previously unseen spam. That helps catch spammers who return to add promotional links after signup.
+
+Checks take place between your forum server and our hosted service over HTTPS. Forum Fortress adds no CAPTCHA or tracking scripts to public forum pages. Private messages are excluded. Raw event data is subject to a five-day operational retention limit. Derived abuse-prevention signals and non-raw decision information may be retained; encrypted backups have separate rotation periods. See our [privacy policy](https://forumfortress.com/privacy/).
+
+Eligible new forums receive a 30-day Pro trial without payment details. Continue on Forever Free ($0/year), or choose Core ($10/year) or Pro ($40/year). All plans use the same core spam detection engine, with different usage allowances and features. [Compare plans](https://forumfortress.com/pricing/).
+
+Linking an email is recommended for access to the optional Forum Fortress portal, decision explanations, reporting incorrect decisions and Insights. Protection can begin without a portal account. The plugin works alongside native moderation and is free, open-source software licensed under GPL-2.0-or-later. The hosted service is separate.
+
+Private messages and access-restricted categories are excluded.
+
+## Installation
+
+Self-hosted Discourse 2026.8.0 or later supported releases. Add the official GitHub repository to the after_code plugin hook of your self-hosted Docker installation, rebuild, then enable and connect Forum Fortress in the native admin dashboard. Follow the installation guide for the exact commands.
+
+- [Latest release and download](https://forumfortress.com/platforms/discourse/)
+- [Installation guide](https://forumfortress.com/docs/install/discourse/)
+- [Interactive portal demo](https://forumfortress.com/portal-demo/)
+- [Source and issue tracker](https://github.com/Forum-Fortress/discourse-forum-fortress)
+- [Support](https://forumfortress.com/support/)
+- [Service status](https://status.forumfortress.com/)
 
 ## Current coverage
 
@@ -26,7 +41,7 @@ Here, “without read restrictions” describes the category’s Discourse acces
 
 - A current supported Discourse installation. The plugin declares its minimum supported Discourse version in `plugin.rb`.
 - Outbound HTTPS access from the Discourse application to the Forum Fortress control and check endpoints.
-- Forum Fortress account access or an existing Forum Fortress site API key. A blank key can be bootstrapped by the first connection test or protected request when the control plane permits anonymous site onboarding. An existing site can instead use a short-lived bootstrap token issued by Forum Fortress.
+- Anonymous setup is available through the initial connection. An existing site can instead use a short-lived bootstrap token issued by Forum Fortress.
 
 ## Installation
 

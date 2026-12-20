@@ -1,3 +1,4 @@
+import { on } from "@ember/modifier";
 import { not } from "discourse/truth-helpers";
 import DButton from "discourse/ui-kit/d-button";
 import dIcon from "discourse/ui-kit/helpers/d-icon";
@@ -27,13 +28,11 @@ export default <template>
 
       <div class="forum-fortress-admin__actions">
         <DButton
-          @href="/forum-fortress/portal.json"
+          @action={{@controller.openPortal}}
           @disabled={{not @controller.model.configured}}
           @icon="arrow-up-right-from-square"
           @label="forum_fortress.admin.portal_login"
           class="btn-primary forum-fortress-admin__action forum-fortress-admin__action--portal"
-          target="_blank"
-          rel="noopener"
         />
         <DButton
           @action={{@controller.testConnection}}
@@ -70,6 +69,96 @@ export default <template>
           <span>{{i18n "forum_fortress.admin.test_failure"}}</span>
         </div>
       {{/if}}
+    {{/if}}
+
+    {{#if @controller.model.card.connected}}
+      <section
+        class="forum-fortress-admin__card forum-fortress-admin__account-card"
+      >
+        <div class="forum-fortress-admin__section-header">
+          <h3>Account and protection</h3>
+          <span
+            class="forum-fortress-admin__account-state"
+            data-state={{@controller.protectionState}}
+          >{{@controller.protectionLabel}}</span>
+        </div>
+        <div class="forum-fortress-admin__account-body">
+          {{#each @controller.model.account_warnings as |warning|}}
+            <p class="forum-fortress-admin__account-warning">{{warning}}</p>
+          {{/each}}
+          {{#if @controller.anonymousActive}}
+            <p>Link your email so you can sign in to Forum Fortress directly.
+              Your forum is already protected.</p>
+            <p>Registration is recommended and free. In the portal, you can
+              review the reasons and details behind checks and report incorrect
+              decisions. You can register without upgrading.</p>
+          {{/if}}
+          {{#if @controller.pending}}
+            <p><strong>Check your email to finish registration.</strong>
+              After confirming, refresh this page. To resend, enter the same
+              email address again.</p>
+          {{/if}}
+          {{#if @controller.accountLinked}}
+            <p><strong>Account linked</strong></p>
+          {{/if}}
+          {{#if @controller.accountUnknown}}
+            <p>Account verification status is unavailable. Open the portal for
+              account details.</p>
+          {{/if}}
+          {{#if @controller.accountRecovery}}
+            <p>Confirm the email address to recover your Forum Fortress account.</p>
+          {{/if}}
+          {{#if @controller.accountMessage}}<p
+              role="status"
+            >{{@controller.accountMessage}}</p>{{/if}}
+          <div class="forum-fortress-admin__account-actions">
+            {{#if @controller.canRegister}}
+              <form
+                class="forum-fortress-admin__registration-form"
+                {{on "submit" @controller.registerAccount}}
+              >
+                <div class="forum-fortress-admin__email-field">
+                  <label for="ff-registration-email">Email address</label>
+                  <input
+                    id="ff-registration-email"
+                    type="email"
+                    maxlength="254"
+                    autocomplete="email"
+                    required
+                    value={{@controller.registrationEmail}}
+                    {{on "input" @controller.updateEmail}}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  class="btn btn-primary forum-fortress-admin__account-button"
+                  disabled={{@controller.registerDisabled}}
+                >{{@controller.registerLabel}}</button>
+              </form>
+            {{/if}}
+            <DButton
+              @action={{@controller.refreshAccount}}
+              @disabled={{@controller.accountBusy}}
+              @isLoading={{@controller.accountBusy}}
+              @translatedLabel={{@controller.refreshLabel}}
+              class="btn-default forum-fortress-admin__account-button"
+            />
+          </div>
+        </div>
+        <div class="forum-fortress-admin__metrics">
+          {{#each @controller.model.account_rows as |row|}}
+            <div class="forum-fortress-admin__metric"><span
+              >{{row.label}}</span><strong>{{row.value}}</strong></div>
+          {{/each}}
+          {{#if @controller.model.card.release.url}}
+            <div class="forum-fortress-admin__metric"><a
+                href={{@controller.model.card.release.url}}
+                target="_blank"
+                rel="noopener noreferrer"
+              >Download plugin update</a></div>
+          {{/if}}
+        </div>
+      </section>
     {{/if}}
 
     <div class="forum-fortress-admin__card forum-fortress-admin__status-card">

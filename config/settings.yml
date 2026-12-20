@@ -50,3 +50,7 @@ forum_fortress:
     default: "{}"
     client: false
     hidden: true
+  forum_fortress_admin_status:
+    default: "{}"
+    client: false
+    hidden: true

@@ -14,6 +14,7 @@ module ForumFortress
       forum_fortress_fail_open
       forum_fortress_preferred_endpoint
       forum_fortress_endpoint_state
+      forum_fortress_admin_status
     ].freeze
     SUCCESS_STATUSES = %w[ok already_removed no_identity].freeze
 
@@ -42,6 +43,7 @@ module ForumFortress
 
     def clear_local_settings!
       SETTING_NAMES.each { |name| @settings.remove_override!(name) }
+      PluginStoreRow.where(plugin_name: ForumFortress::PLUGIN_NAME).delete_all
     end
   end
 end

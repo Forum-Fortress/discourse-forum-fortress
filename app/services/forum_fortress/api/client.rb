@@ -3,6 +3,7 @@
 require "json"
 require "securerandom"
 require "uri"
+require_relative "admin_status"
 
 module ForumFortress
   module Api
@@ -16,7 +17,7 @@ module ForumFortress
     end
 
     class Client
-      PLUGIN_VERSION = "1.0.7"
+      PLUGIN_VERSION = "1.0.8"
       PLATFORM = "discourse"
       CONTROL_BASE_URL = "https://api.ffapi.net"
       API_BASE_URLS = {
@@ -293,6 +294,89 @@ module ForumFortress
         rescue StandardError => error
           handle_background_failure("site/ping", error)
         end
+      end
+
+      def admin_dashboard(force: false)
+        if enabled? && !api_key.empty? && !site_id.empty?
+          with_admin_status_lock do
+            state = admin_status_state
+            if (force || AdminStatus.stale?(state, now)) && now - state["status_attempt_at"].to_i >= (force ? 5 : 60)
+              state["status_attempt_at"] = now
+              state["invalidated"] = true
+              save_admin_status(state)
+              begin
+                raw = site_status
+                if raw.is_a?(Hash)
+                  unless raw["stats"].is_a?(Hash)
+                    raw["stats"], = get_across_candidates("/v1/forum/stats", query: { domain: }, headers: { "X-FF-Key" => api_key }, timeout: 2)
+                  end
+                  state = admin_status_state
+                  state["status"] = AdminStatus.display_status(raw)
+                  state["status_at"] = now
+                  state["status_attempt_at"] = now
+                  state.delete("invalidated")
+                  if state["status"]["account_state"] || state["status"]["mode"] == "registered"
+                    state.delete("pending_until")
+                    state.delete("resend_at")
+                  end
+                  save_admin_status(state)
+                end
+              rescue StandardError
+                # Preserve the previous successful display snapshot as stale.
+              end
+            end
+            state = admin_status_state
+            if state["release_version"] != PLUGIN_VERSION || now - state["release_attempt_at"].to_i >= 86_400
+              if state["release_version"] != PLUGIN_VERSION
+                state.delete("release")
+                state.delete("release_at")
+              end
+              state["release_version"] = PLUGIN_VERSION
+              state["release_attempt_at"] = now
+              save_admin_status(state)
+              begin
+                release = AdminStatus.display_release(@transport.get_json(CONTROL_BASE_URL, "/v1/plugin-release", query: { platform: PLATFORM, current_version: PLUGIN_VERSION }, headers: {}, timeout: 2), PLUGIN_VERSION)
+                if release
+                  state["release"] = release
+                  state["release_at"] = now
+                  save_admin_status(state)
+                end
+              rescue StandardError
+                # Unavailable release metadata does not imply an update.
+              end
+            end
+          end
+        end
+        status_summary.merge(AdminStatus.view(admin_status_state, enabled? && !api_key.empty? && !site_id.empty?, PLUGIN_VERSION, now))
+      end
+
+      def register_from_admin(email)
+        email = email.to_s.strip
+        raise Unavailable, "Enter a valid email address." unless email.length <= 254 && email.match?(/\A[^@\s]+@[^@\s]+\.[^@\s]+\z/)
+        pending = with_admin_status_lock do
+          state = admin_status_state
+          card = AdminStatus.view(state, enabled? && !api_key.empty? && !site_id.empty?, PLUGIN_VERSION, now)[:card]
+          raise Unavailable, "Refresh the account status or wait for the resend cooldown before trying again." unless card[:registration_allowed]
+          state["resend_at"] = now + 60
+          save_admin_status(state)
+          if card[:account] == "recovery"
+            recovered, endpoint = post_across_candidates("/v1/site/bootstrap", bootstrap_payload, timeout: 2)
+            raise Unavailable, "The authorised re-registration could not be started." if recovered["api_key"].to_s.empty?
+            persist_identity(recovered, endpoint:)
+          end
+          response, = post_across_candidates("/v1/site/register", common_payload.merge("email" => email), timeout: 2)
+          persist_identity(response)
+          state = admin_status_state
+          state["invalidated"] = true
+          state.delete("status_attempt_at")
+          pending = response["registration_pending"] == true
+          state["pending_until"] = now + 3600 if pending
+          save_admin_status(state)
+          pending
+        end
+        { registration_pending: pending, dashboard: admin_dashboard(force: true) }
+      rescue RequestError
+        raise Unavailable, "The confirmation request could not be completed. Check the connection and try again."
       end
 
       def status_summary
@@ -749,8 +833,29 @@ module ForumFortress
         nil
       end
 
-      def with_identity_lock
-        key = "forum_fortress:identity:#{domain}"
+      def admin_status_state
+        state = JSON.parse(read(:forum_fortress_admin_status, "{}").to_s)
+        return {} unless state.is_a?(Hash)
+        return state if state["identity"] == AdminStatus.identity(domain, site_id, api_key)
+        state.slice("release", "release_at", "release_attempt_at", "release_version")
+      rescue JSON::ParserError
+        {}
+      end
+
+      def save_admin_status(state)
+        write_if_changed(:forum_fortress_admin_status, JSON.generate(state.merge("identity" => AdminStatus.identity(domain, site_id, api_key))))
+      end
+
+      def with_admin_status_lock(&block)
+        with_named_lock("admin-status", &block)
+      end
+
+      def with_identity_lock(&block)
+        with_named_lock("identity", &block)
+      end
+
+      def with_named_lock(scope)
+        key = "forum_fortress:#{scope}:#{domain}"
         if defined?(DistributedMutex)
           DistributedMutex.synchronize(key, validity: IDENTITY_LOCK_VALIDITY_SECONDS) { yield }
         else

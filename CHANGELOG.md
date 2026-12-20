@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.7 - Unreleased
+## 1.0.8 - 2026-12-20
+
+- Clear cached admin status and plugin-store records during uninstall.
+
+- Add the account registration, plan usage, and verified plugin update card to the ACP.
+
+## 1.0.7
 
 - Use five seconds per setup endpoint and keep first-time registration off member checks.
 
